@@ -282,23 +282,23 @@ Running **Export Standalone WAV & Script Frame Table (💾 导出独立 WAV 与�
 ### 6.2 Frequently Asked Questions (FAQ)
 
 - **Q1: Tags like `[#cps 16]` are literally showing up on the video screen!**
-  **Fix**: The tags are not wrapped in `<?...?>`. Click **Normalize & Copy for AviUtl2 (📋 规范化并复制进 AviUtl2)** in the HTML tool, or wrap them manually as `<?[#cps 16]?>`.
+- **Fix**: The tags are not wrapped in `<?...?>`. Click **Normalize & Copy for AviUtl2 (📋 规范化并复制进 AviUtl2)** in the HTML tool, or wrap them manually as `<?[#cps 16]?>`.
 
 - **Q2: All text appears at once without a typewriter effect, or the entire sentence shakes as one solid block instead of per-character.**
-  **Fix**: Open the **Diagnostic Log Window (诊断日志窗)** to check for health warnings. Make sure the Text object has **`文字毎に個別オブジェクト` / Individual objects (每字独立对象)** checked, native **`表示速度` / Display speed (显示速度)** set to `0`, and the **Typewriter (打字机 (TypeS_Typewriter))** filter attached and enabled.
+- **Fix**: Open the **Diagnostic Log Window (诊断日志窗)** to check for health warnings. Make sure the Text object has **`文字毎に個別オブジェクト` / Individual objects (每字独立对象)** checked, native **`表示速度` / Display speed (显示速度)** set to `0`, and the **Typewriter (打字机 (TypeS_Typewriter))** filter attached and enabled.
 
 - **Q3: No audio plays, or the log reports missing sound files / decoding failures.**
-  **Fix**:
+- **Fix**:
   1. Ensure an **Audio Master (音频总控 (TypeS_AudioMaster))** object is placed on the timeline and covers the current playback frame;
   2. Verify that **Sound Library Folder (音效库文件夹)** points to the directory containing your audio files;
   3. If using `.mp3`, `.ogg`, `.flac`, etc., confirm that `ffmpeg.exe` is available;
   4. After adding or replacing audio files on disk, click **Reload Sound Cache (🔄 重新加载音效缓存)**.
 
 - **Q4: Character reveal order or coloring is misaligned, or audio and visuals are out of sync.**
-  **Fix**:
+- **Fix**:
   1. In the **Typewriter (打字机 (TypeS_Typewriter))** panel, **Index Alignment Mode (序号对齐模式)** defaults to **Auto Align (自动对齐 (推荐))**. If a specific font or plugin combination alters character indexing, manually try the other three alignment modes.
   2. **Ver 1.0.0 currently supports only two native AviUtl2 control codes: `<#RRGGBB>` / `<#>` and `<? ... ?>`.** Support for other native tags such as `<w0.5>` and furigana/ruby tags is planned for Ver 1.1.0—please refrain from using them until then.
   3. **Check how ellipses are written**: In Ver 1.0.0, an ellipsis written as 3 to 6 ASCII periods (`...` / `......`) is calculated as 3 to 6 individual period pauses (+260 ms each). There is currently no ideal automated workaround for this—feel free to contact the author to discuss ideas.
 
 - **Q5: I wrote `[#loop-stop bgm]` on a track, but the looping background audio won't stop!**
-  **Fix**: Looping audio strictly enforces per-track isolation by default. Check the diagnostic log for a cross-track interception warning. Place the stop command on the **same UI track** that started the loop, or use the global stop command `<?[#loop-stop all]?>`.
+- **Fix**: Looping audio strictly enforces per-track isolation by default. Check the diagnostic log for a cross-track interception warning. Place the stop command on the **same UI track** that started the loop, or use the global stop command `<?[#loop-stop all]?>`.
