@@ -5,7 +5,7 @@
 - Parts of this plugin were developed with the assistance of Gemini 3.1 Pro and Gemini 4 Neon.
 - **All command tags** in this plugin have been tested and confirmed to work with **AviUtl2's default language pack (Japanese)** and the **Simplified Chinese localization patch**. For other languages or localization patches, please test them yourself and contact the author if needed (in theory, English is also supported, though it has not been explicitly tested).
 - Diagnostic log messages and UI labels are currently in **Simplified Chinese**. Support for additional UI languages is planned for future updates. *(Throughout this manual, UI labels and log texts that currently appear in Chinese in the software are noted in the format: `English Translation (Original Chinese)`.)*
-- **All command tags** in the standalone HTML rehearsal tool have likewise been confirmed to work with both AviUtl2's default Japanese and Simplified Chinese patches. Multi-language support for the HTML tool is also planned (in the meantime, you can use your browser's built-in page translation feature).
+- **All command tags** in the standalone **HTML** rehearsal tool have likewise been confirmed to work with both **AviUtl2's default Japanese and Simplified Chinese patches**. Multi-language support for the HTML tool is also planned (in the meantime, you can use your browser's built-in page translation feature).
 - Non-Chinese versions of this README may contain minor traces of machine translation.
 - This plugin is built for **AviUtl ExEdit2 V2.1.17 and above**, and is **NOT compatible with AviUtl 1 (classic)**. There are currently no plans to port it to AviUtl 1.
 
