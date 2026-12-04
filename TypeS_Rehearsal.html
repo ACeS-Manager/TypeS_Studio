@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>TypeS 打字机引擎 - 排练提词工具 (v1.0.0)</title>
+    <style>
+        :root {
+            --bg-main: #181818;
+            --bg-card: #242424;
+            --bg-input: #121212;
+            --border-color: #383838;
+            --accent-orange: #d35400;
+            --accent-green: #2ecc71;
+            --accent-blue: #3498db;
+            --accent-purple: #9b59b6;
+            --accent-cyan: #00e5ff;
+            --accent-red: #e74c3c;
+            --accent-yellow: #f1c40f;
+            --text-main: #eee;
+            --text-dim: #888;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .container {
+            width: 960px;
+            background: var(--bg-card);
+            padding: 22px;
+            border-radius: 12px;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.8);
+            border: 1px solid var(--border-color);
+        }
+
+        .header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 12px;
+            margin-bottom: 14px;
+        }
+
+        .header-bar h3 {
+            margin: 0;
+            color: #ff9f43;
+            font-size: 18px;
+            letter-spacing: 1px;
+        }
+
+        .header-right {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 5px;
+            flex-shrink: 0;
+        }
+
+        .header-badges {
+            display: flex;
+            flex-wrap: nowrap;
+            gap: 8px;
+            font-size: 11px;
+        }
+
+        .badge {
+            background: #333;
+            padding: 3px 8px;
+            border-radius: 4px;
+            color: #aaa;
+            border: 1px solid #444;
+            white-space: nowrap;
+        }
+
+        .header-note {
+            font-size: 11px;
+            color: var(--text-dim);
+            white-space: nowrap;
+            cursor: help;
+        }
+
+        #game-viewport {
+            position: relative;
+            width: 100%;
+            height: 185px;
+            background: #000;
+            border: 3px solid var(--accent-orange);
+            border-radius: 8px;
+            overflow: hidden;
+            box-sizing: border-box;
+            padding: 14px 20px;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.9);
+            margin-top: 14px;
+        }
+
+        #status-bar {
+            position: absolute;
+            top: 6px;
+            left: 20px;
+            right: 20px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            font-weight: bold;
+            color: var(--accent-yellow);
+            border-bottom: 1px solid #2a2a2a;
+            padding-bottom: 5px;
+            z-index: 2;
+            background: #000;
+        }
+
+        #text-box {
+            position: absolute;
+            top: 40px;
+            bottom: 10px;
+            left: 20px;
+            right: 20px;
+            font-size: 24px;
+            line-height: 1.6;
+            color: #ffffff;
+            word-break: break-all;
+            overflow-y: auto;
+            font-family: "SimSun", "Songti SC", "Yu Gothic UI", monospace;
+            letter-spacing: 2px;
+            scroll-behavior: smooth;
+        }
+        #text-box::-webkit-scrollbar { width: 4px; }
+        #text-box::-webkit-scrollbar-thumb { background: #444; border-radius: 2px; }
+
+        .editor-toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .mini-tool-btn {
+            background: #2f3640;
+            color: #dcdde1;
+            border: 1px solid #485460;
+            border-radius: 4px;
+            padding: 3px 9px;
+            font-size: 11px;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.15s;
+        }
+        .mini-tool-btn:hover {
+            background: #485460;
+            color: #fff;
+        }
+
+        .editor-container {
+            position: relative;
+            width: 100%;
+            height: 175px;
+            background: var(--bg-input);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+
+        #highlight-layer, #input-text {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            padding: 12px;
+            box-sizing: border-box;
+            font-family: Consolas, Monaco, "Courier New", "Microsoft YaHei UI", monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            margin: 0;
+            border: none;
+            outline: none;
+            overflow-y: auto;
+        }
+
+        #highlight-layer {
+            z-index: 1;
+            color: #bbb;
+            pointer-events: none;
+            background: transparent;
+        }
+
+        #input-text {
+            z-index: 2;
+            color: transparent;
+            background: transparent;
+            caret-color: var(--accent-green);
+            resize: none;
+        }
+
+        /* 语法高亮体系（左右方括号 [ ] 严格同步所属指令颜色；6位色值单独实时着色） */
+        .hl-lua-tag   { color: #6c757d; font-weight: bold; }
+        .hl-cmd-name  { color: #ff9f43; font-weight: bold; }
+        .hl-tag-param { color: #ffeaa7; }
+        .hl-tag-vf    { color: var(--accent-cyan); font-weight: bold; }
+        .hl-tag-loop  { color: #d387ff; font-weight: bold; }
+        .hl-tag-cut   { color: #ff6b6b; font-weight: bold; }
+        .hl-tag-shake { color: #ff5252; font-weight: bold; }
+        .hl-tag-audio { color: #54a0ff; font-weight: bold; }
+        .hl-tag-pan   { color: #48dbfb; font-weight: bold; }
+        .hl-color-tag { color: #2ed573; font-weight: bold; }
+        .hl-hex6-val  { font-weight: bold; }
+        .hl-newline   { color: #7f8fa6; font-weight: bold; }
+        .hl-warn      { background: rgba(243, 156, 18, 0.28); border-bottom: 1px dashed #f1c40f; border-radius: 2px; }
+        .hl-error     { background: #b71540; color: #fff !important; border-radius: 2px; padding: 0 2px; }
+
+        .audio-pool-section {
+            background: #1c1c1c;
+            border: 1px dashed #444;
+            padding: 10px 14px;
+            border-radius: 6px;
+            margin-bottom: 12px;
+        }
+
+        .audio-inputs {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            margin-bottom: 8px;
+            flex-wrap: wrap;
+        }
+
+        .file-btn {
+            background: #2c3e50;
+            color: #fff;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            user-select: none;
+            border: 1px solid #34495e;
+            transition: all 0.2s;
+        }
+        .file-btn:hover { background: #34495e; }
+
+        .audio-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            max-height: 82px;
+            overflow-y: auto;
+        }
+
+        .audio-item {
+            background: #111;
+            border: 1px solid #3a3a3a;
+            border-radius: 4px;
+            padding: 2px 6px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 11px;
+        }
+
+        .audio-name {
+            color: #ccc;
+            font-weight: bold;
+        }
+
+        .tag-btn {
+            padding: 1px 4px;
+            border-radius: 2px;
+            cursor: pointer;
+            font-size: 10px;
+            user-select: none;
+        }
+        .tag-btn:hover { opacity: 0.85; }
+        .btn-voice { background: #1b6ca8; color: #fff; }
+        .btn-sfx   { background: #b33939; color: #fff; }
+        .btn-loop  { background: #6c5ce7; color: #fff; }
+
+        .tag-docs {
+            background: #1a1a1a;
+            padding: 12px 14px;
+            border-radius: 6px;
+            margin-top: 10px;
+            font-size: 12px;
+            color: #aaa;
+            line-height: 1.8;
+            border: 1px solid #2e2e2e;
+        }
+
+        .docs-group {
+            margin-bottom: 5px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .docs-title {
+            color: #ddd;
+            font-weight: bold;
+            min-width: 92px;
+        }
+
+        .code-btn {
+            color: #e0e0e0;
+            background: #111;
+            padding: 2px 6px;
+            border-radius: 4px;
+            cursor: pointer;
+            border: 1px solid #333;
+            user-select: none;
+            font-family: Consolas, monospace;
+            font-size: 11px;
+            transition: all 0.15s;
+        }
+        .code-btn:hover {
+            background: #f39c12;
+            color: #111 !important;
+            border-color: #f39c12;
+            font-weight: bold;
+        }
+        .code-btn.cyan   { color: #00ffff; border-color: #006666; }
+        .code-btn.purple { color: #d387ff; border-color: #5c207a; }
+        .code-btn.red    { color: #ff7675; border-color: #8b0000; }
+        .code-btn.blue   { color: #74b9ff; border-color: #0984e3; }
+        .code-btn.green  { color: #55efc4; border-color: #166d53; }
+
+        #grammar-alert {
+            font-size: 12px;
+            color: #ff4d4f;
+            margin-top: 5px;
+            font-weight: bold;
+            min-height: 18px;
+            font-family: Consolas, "Microsoft YaHei UI", monospace;
+        }
+
+        .action-row {
+            display: grid;
+            grid-template-columns: 1.9fr 1fr 1.1fr 2.5fr;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        button.action-btn {
+            border: none;
+            color: white;
+            padding: 10px;
+            font-size: 14px;
+            font-weight: bold;
+            font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+            cursor: pointer;
+            border-radius: 6px;
+            user-select: none;
+            transition: all 0.2s;
+        }
+
+        button.play-btn   { background: #e67e22; }
+        button.play-btn:hover { background: #d35400; }
+        button.pause-btn  { background: #f39c12; }
+        button.pause-btn:hover { background: #e67e22; }
+        button.stop-btn   { background: #c0392b; }
+        button.stop-btn:hover { background: #962d22; }
+        button.copy-btn   { background: #27ae60; }
+        button.copy-btn:hover { background: #219653; }
+
+        /* 动态参数冲击震屏（时长与像素幅度由指令实时驱动） */
+        @keyframes fullShake {
+            0%   { transform: translate(var(--impact-amp, 6px), calc(0.7 * var(--impact-amp, 6px))) rotate(0deg); }
+            20%  { transform: translate(calc(-1 * var(--impact-amp, 6px)), calc(-0.8 * var(--impact-amp, 6px))) rotate(-0.8deg); }
+            40%  { transform: translate(calc(0.85 * var(--impact-amp, 6px)), calc(0.75 * var(--impact-amp, 6px))) rotate(0.8deg); }
+            60%  { transform: translate(calc(-0.7 * var(--impact-amp, 6px)), calc(0.5 * var(--impact-amp, 6px))) rotate(0deg); }
+            80%  { transform: translate(calc(0.5 * var(--impact-amp, 6px)), calc(-0.5 * var(--impact-amp, 6px))) rotate(0.4deg); }
+            100% { transform: translate(0px, 0px) rotate(0deg); }
+        }
+        .screen-shaking {
+            animation: fullShake var(--impact-dur, 280ms) cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        /* 真实的动态逐字颤抖：通过 CSS 自定义变量实时指定像素幅度 */
+        @keyframes dynamicJitter {
+            0%   { transform: translate(0px, 0px); }
+            25%  { transform: translate(calc(-1 * var(--amp, 2.5px)), var(--amp, 2.5px)); }
+            50%  { transform: translate(var(--amp, 2.5px), calc(-1 * var(--amp, 2.5px))); }
+            75%  { transform: translate(calc(-1 * var(--amp, 2.5px)), calc(-0.7 * var(--amp, 2.5px))); }
+            100% { transform: translate(var(--amp, 2.5px), calc(0.7 * var(--amp, 2.5px))); }
+        }
+        .char-shivering {
+            display: inline-block;
+            animation: dynamicJitter 0.07s infinite linear alternate;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header-bar">
+        <h3>⌨ TypeS 打字机引擎 · 排练提词工具 (TypeS_Studio v1.0.0)</h3>
+        <div class="header-right">
+            <div class="header-badges">
+                <span class="badge">DEFAULT_TBS: 66ms</span>
+                <span class="badge">1:1 C++ 语法</span>
+            </div>
+            <div class="header-note" title="单轨排练器与 AviUtl2 多轨插件的正常差异：&#10;1. [#cut-speech 1 2] / [#cut-speech all] 在此仅切断当前预览打字尾音（8ms 微淡出），无法模拟跨轨静音其他轨；&#10;2. [#loop-stop] 无参在 C++ 插件中仅停本轨，在此停止当前全部循环音；&#10;3. 文本框到达结束帧自动截断发音/循环音仅在 AviUtl2 插件中生效。">※ 单轨预览：cut-speech 仅切当前尾音 | 无参 loop-stop 停全部 | 无结束帧截断</div>
+        </div>
+    </div>
+
+    <div class="audio-pool-section">
+        <div class="audio-inputs">
+            <label class="file-btn" style="background:#27ae60; border-color:#2ecc71;">
+                📂 导入整个音效文件夹 (sounds)
+                <input type="file" id="audio-folder-input" webkitdirectory directory multiple style="display:none;" onchange="handleAudioUpload(event)">
+            </label>
+            <label class="file-btn">
+                📄 导入单个/多选音频 (.wav/.mp3/.ogg/.flac)
+                <input type="file" id="audio-files-input" accept=".wav,.mp3,.ogg,.flac,.m4a,.aac" multiple style="display:none;" onchange="handleAudioUpload(event)">
+            </label>
+            <span style="font-size: 11px; color: var(--text-dim);" id="audio-loaded-count">
+                已载入自定义音效: 0 个 (default 兜底打字音已就绪)
+            </span>
+        </div>
+        <div class="audio-list" id="audio-tag-container">
+            <div class="audio-item">
+                <span class="audio-name">default</span>
+                <span class="tag-btn btn-voice" onclick="insertTag('voice default')">+音色</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="editor-toolbar">
+        <span style="font-size:13px; font-weight:bold; color:#ddd;">剧本编写区（6位十六进制色值实时显色，完美支持裸写指令与 &lt;? ... ?&gt; 混排）：</span>
+        <div style="display:flex; gap:6px; align-items:center;">
+            <label style="font-size:11px; color:#aaa; cursor:pointer; user-select:none;" title="勾选后，[#c ...] 颜色指令将保留在 <?[#c ...]?> 内，由 TypeS_Studio C++ 滤镜执行双通道保描边上色；取消勾选则转为 AviUtl2 原生 <#RRGGBB>">
+                <input type="checkbox" id="chk-keep-types-color" style="vertical-align:middle;"> 复制时保留 [#c] 保描边上色
+            </label>
+            <button class="mini-tool-btn" onclick="unwrapAllLuaTags()" title="从 AviUtl2 粘贴回来的代码点此可一键脱去 <?...?> 与还原换行，方便清爽排练">✨ 脱去 &lt;?...?&gt; 清爽编辑</button>
+        </div>
+    </div>
+
+    <div class="editor-container">
+        <div id="highlight-layer"></div>
+        <textarea id="input-text" spellcheck="false" oninput="handleEditorInput()" onscroll="syncScroll()">[#pan -60][#voice default][#cps 16]角色A：欢迎使用 TypeS 打字机引擎！这是一段全功能排练示例。
+[#p 300][#sfx sfx_hit 100][#s 260 7][#c 87ceeb]【提示：支持震屏与双通道保描边上色】[#c reset]
+<?[#p 600][#loop-start bgm_rain 45]?>窗外细雨绵绵，背景循环音轨已经平滑切入……<?[#p 400]?>
+<?[#cps 26]?>接下来演示语速突变与逐字停顿控制！
+<?[#p 300][#sfx sfx_ping 90]?><?[#tbs 500]?>三……<?[#tbs 750]?>二……<?[#p 400][#sfx sfx_click 100]?><#e74c3c>一<#>！
+<?[#p 600]?>
+<?[#pan 60][#voice default][#cps 22]?>角色B：右声道切入！现在测试切断尾音功能——
+<?[#p 200]?>前面还没播完的余音会被瞬间切净……<?[#cut-speech self]?>收声！<?[#p 500]?>
+<?[#pan-end][#voice default][#loop-vol bgm_rain 20][#cps 18]?>角色A：声道已归中，背景雨声同步压低。
+<?[#s 320 8][#cut-speech others]?>支持多轨道混音与跨轨打断！
+<?[#p 500]?><?[#loop-stop bgm_rain 800][#jitter-start 8][#cps 28]?><#f1c40f>所有时间轴算法与 AviUtl2 C++ 插件 1:1 严格对齐！<#>
+<?[#jitter-end][#p 600]?>
+<?[#shake-start 3.5][#cps 12]?>角色B：呜哇！文字正在剧烈抖动……
+还能中途<?[#shake-start 1.8]?>减小抖动幅度并精准停稳！<?[#p 600][#shake-end]?>
+<?[#vf-start 100 0][#tbs 90]?>最后是音量渐弱至静音，整段演练到此结束……<?[#loop-stop all 1200]?></textarea>
+    </div>
+    <div id="grammar-alert"></div>
+
+    <div class="tag-docs">
+        <div class="docs-group">
+            <span class="docs-title">⚡ 语速与停顿:</span>
+            <span class="code-btn" onclick="insertTag('cps 16')">[#cps 16] 标准</span>
+            <span class="code-btn" onclick="insertTag('cps 28')">[#cps 28] 激动快语</span>
+            <span class="code-btn" onclick="insertTag('tbs 66')">[#tbs 66] 默认TBS</span>
+            <span class="code-btn" onclick="insertTag('tbs 500')">[#tbs 500] 逐字慢顿</span>
+            <span class="code-btn" onclick="insertTag('p 300')">[#p 300] 微顿0.3s</span>
+            <span class="code-btn" onclick="insertTag('p 600')">[#p 600] 戏剧顿0.6s</span>
+        </div>
+        <div class="docs-group">
+            <span class="docs-title">💥 震屏与发抖:</span>
+            <span class="code-btn red" onclick="insertTag('s 280 6')">[#s 280 6] 轻度震屏</span>
+            <span class="code-btn red" onclick="insertTag('s 420 10')">[#s 420 10] 重击猛震</span>
+            <span class="code-btn red" onclick="insertTag('shake-start 3.5')">[#shake-start 3.5] 大幅打颤</span>
+            <span class="code-btn red" onclick="insertTag('shake-start 1.8')">[#shake-start 1.8] 细微打颤</span>
+            <span class="code-btn red" onclick="insertTag('shake-end')">[#shake-end] 结束打颤</span>
+        </div>
+        <div class="docs-group">
+            <span class="docs-title">🎧 声道与打断:</span>
+            <span class="code-btn blue" onclick="insertTag('pan -60')">[#pan -60] 偏左耳</span>
+            <span class="code-btn blue" onclick="insertTag('pan 60')">[#pan 60] 偏右耳</span>
+            <span class="code-btn blue" onclick="insertTag('pan-end')">[#pan-end] 声道归中</span>
+            <span class="code-btn blue" onclick="insertTag('jitter-start 6')">[#jitter-start 6] 防叠微错位</span>
+            <span class="code-btn blue" onclick="insertTag('jitter-end')">[#jitter-end] 错位止</span>
+            <span class="code-btn red" onclick="insertTag('cut-speech self')">[#cut-speech self] 切本框尾音</span>
+            <span class="code-btn red" onclick="insertTag('cut-speech others')">[#cut-speech others] 切其他轨</span>
+            <span class="code-btn red" onclick="insertTag('cut-speech all')">[#cut-speech all] 全场闭嘴</span>
+            <span class="code-btn red" onclick="insertTag('cut-speech 1 2')">[#cut-speech 1 2] 切指定轨</span>
+        </div>
+        <div class="docs-group">
+            <span class="docs-title">📈 音量与渐变:</span>
+            <span class="code-btn cyan" onclick="insertTag('v 80')">[#v 80] 音量80%</span>
+            <span class="code-btn cyan" onclick="insertTag('vf-start 100 20')">[#vf-start 100 20] 区间渐弱</span>
+            <span class="code-btn cyan" onclick="insertTag('vf-start 30 100')">[#vf-start 30 100] 区间渐强</span>
+            <span class="code-btn cyan" onclick="insertTag('vf-end')">[#vf-end] 渐变止</span>
+        </div>
+        <div class="docs-group">
+            <span class="docs-title">🔁 同轨循环音:</span>
+            <span class="code-btn purple" onclick="insertTag('loop-start bgm_rain 45')">[#loop-start 音效名 45]</span>
+            <span class="code-btn purple" onclick="insertTag('loop-vol bgm_rain 20')">[#loop-vol 音效名 20]</span>
+            <span class="code-btn purple" onclick="insertTag('loop-stop bgm_rain 800')">[#loop-stop 音效名 800]</span>
+            <span class="code-btn purple" onclick="insertTag('loop-stop all 1200')">[#loop-stop all 1200] 全清特权</span>
+        </div>
+        <div class="docs-group">
+            <span class="docs-title">🎨 字体颜色:</span>
+            <span class="code-btn" style="color:#e74c3c;" onclick="insertColor('e74c3c')">&lt;#e74c3c&gt; 强调红 &lt;#&gt;</span>
+            <span class="code-btn" style="color:#87CEEB;" onclick="insertColor('87CEEB')">&lt;#87CEEB&gt; 天空蓝 &lt;#&gt;</span>
+            <span class="code-btn" style="color:#2ecc71;" onclick="insertColor('2ecc71')">&lt;#2ecc71&gt; 翡翠绿 &lt;#&gt;</span>
+            <span class="code-btn" style="color:#f1c40f;" onclick="insertColor('f1c40f')">&lt;#f1c40f&gt; 强调黄 &lt;#&gt;</span>
+            <span class="code-btn green" onclick="insertTag('c 87ceeb')">[#c 87ceeb] C++保描边蓝</span>
+            <span class="code-btn green" onclick="insertTag('c reset')">[#c reset] 还原默认字色</span>
+        </div>
+    </div>
+
+    <div class="action-row">
+        <button class="action-btn play-btn" onclick="startPlayEngine()">▶ 试听播放 (Play)</button>
+        <button class="action-btn pause-btn" id="btn-pause" onclick="togglePause()">❚❚ 暂停</button>
+        <button class="action-btn stop-btn" onclick="stopPlayEngine()">■ 终止并重置</button>
+        <button class="action-btn copy-btn" onclick="copyForAviUtl2()">📋 规范化并复制进 AviUtl2</button>
+    </div>
+
+    <div id="game-viewport">
+        <div id="status-bar">
+            <span id="char-state">状态: 待机</span>
+            <span id="meta-state">音色: default | 声道: 中 | 循环: 无 | 速度: 66ms</span>
+        </div>
+        <div id="text-box"></div>
+    </div>
+</div>
+
+<script>
+    // ==============================================================================
+    //  1. 与 TypeS_Studio (v1.0.0) 100% 严格锁死的数学、颜色与指令表
+    // ==============================================================================
+    const DEFAULT_TBS = 66;
+    const PUNCT_EXTRA_MS = {
+        '，': 100, ',': 100, '、': 80,
+        '。': 260, '.': 260, '！': 260, '!': 260, '？': 260, '?': 260,
+        '…': 320, '—': 220, '～': 100, '~': 100, '；': 150, ';': 150, '：': 120, ':': 120
+    };
+
+    const SILENT_CHARACTERS = new Set([
+        ' ', '\t', '\n', '\r',
+        '，', '。', '！', '？', '、', '；', '：', '“', '”', '‘', '’',
+        '（', '）', '【', '】', '《', '》', '…', '—', '～', '·',
+        ',', '.', '!', '?', ';', ':', '"', '\'', '(', ')', '[', ']', '{', '}',
+        '-', '_', '`', '*', '~', '/', '\\', '<', '>'
+    ]);
+
+    const ZERO_TIME_CHARS = new Set([' ', '\t', '\r', '\n']);
+
+    const KNOWN_TYPES_CMDS = new Set([
+        'cps', 'speed', 'tbs', 'p', 'pause',
+        'v', 'voice', 'sfx',
+        'vf-start', 'vf-end', 'vf-stop',
+        'loop-start', 'loop-vol', 'loop-stop', 'loop-end',
+        'cut-speech',
+        'pan', 'pan-end', 'pan-stop',
+        'jitter-start', 'jitter-end', 'jitter-stop',
+        's', 'impact', 'shake-start', 'shake-end', 'shake-stop',
+        'c'
+    ]);
+
+    // 1:1 对应 TypeS_Studio C++ 的 16 种命名颜色表
+    const NAMED_TYPES_COLORS = {
+        white:   '#ffffff',
+        black:   '#000000',
+        red:     '#e74c3c',
+        blue:    '#3498db',
+        skyblue: '#87ceeb',
+        cyan:    '#00ffff',
+        aqua:    '#00ffff',
+        green:   '#2ecc71',
+        lime:    '#00ff00',
+        yellow:  '#f1c40f',
+        gold:    '#ffd700',
+        orange:  '#f39c12',
+        purple:  '#d387ff',
+        pink:    '#ff69b4',
+        gray:    '#aaaaaa',
+        grey:    '#aaaaaa'
+    };
+
+    // 1:1 复刻 C++ parse_types_color: 支持 #RRGGBB、RRGGBB、#RGB、RGB、16 种颜色名与 reset
+    function parseTypeSColor(rawParam) {
+        const p = (rawParam || '').trim().toLowerCase();
+        if (!p || p === 'reset' || p === 'default' || p === 'normal' || p === 'clear') {
+            return { valid: true, isReset: true, css: '#ffffff', hex6: '' };
+        }
+        const hexPart = p.startsWith('#') ? p.slice(1) : p;
+        if (/^[0-9a-f]{6}$/.test(hexPart)) {
+            return { valid: true, isReset: false, css: '#' + hexPart, hex6: hexPart };
+        }
+        if (/^[0-9a-f]{3}$/.test(hexPart)) {
+            const full = hexPart[0] + hexPart[0] + hexPart[1] + hexPart[1] + hexPart[2] + hexPart[2];
+            return { valid: true, isReset: false, css: '#' + full, hex6: full };
+        }
+        if (NAMED_TYPES_COLORS[p]) {
+            const h = NAMED_TYPES_COLORS[p];
+            return { valid: true, isReset: false, css: h, hex6: h.slice(1) };
+        }
+        return { valid: false, isReset: false, css: '#ffffff', hex6: '' };
+    }
+
+    // 仅渲染 6 位十六进制数字本身的颜色（深暗色自动附带细微轮廓防黑底隐形，绝不改变字符宽度）
+    function renderHex6DigitsSpan(hex6Str) {
+        const r = parseInt(hex6Str.slice(0, 2), 16);
+        const g = parseInt(hex6Str.slice(2, 4), 16);
+        const b = parseInt(hex6Str.slice(4, 6), 16);
+        const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+        const darkOutline = (lum < 42) ? 'text-shadow: 0 0 2px #999;' : '';
+        return `<span class="hl-hex6-val" style="color:#${hex6Str};${darkOutline}">${escapeHtml(hex6Str)}</span>`;
+    }
+
+    // 1:1 复刻 C++ split_cmd_head_param: 支持 [#cps25]、[#pan-60]、[#c#e74c3c]、[#cred] 等紧贴写法
+    function splitCmdHeadParam(rawInner) {
+        const t = (rawInner || '').trim();
+        if (!t) return { cmd: '', param: '', headLen: 0 };
+
+        const spMatch = t.match(/\s/);
+        if (spMatch) {
+            const sp = spMatch.index;
+            const headLow = t.slice(0, sp).toLowerCase();
+            if (headLow.length > 1 && headLow.startsWith('c#')) {
+                return { cmd: 'c', param: t.slice(1).trim(), headLen: 1 };
+            }
+            return { cmd: headLow, param: t.slice(sp).trim(), headLen: sp };
+        }
+
+        const tLow = t.toLowerCase();
+        if (KNOWN_TYPES_CMDS.has(tLow)) {
+            return { cmd: tLow, param: '', headLen: t.length };
+        }
+
+        if (tLow.length > 1 && tLow[0] === 'c' && !tLow.startsWith('cps') && !tLow.startsWith('cut-speech')) {
+            const candCol = t.slice(1);
+            if (parseTypeSColor(candCol).valid) {
+                return { cmd: 'c', param: candCol, headLen: 1 };
+            }
+        }
+
+        let k = 0;
+        while (k < t.length && /[a-zA-Z\-]/.test(t[k])) k++;
+        if (k > 1 && t[k - 1] === '-' && k < t.length && /\d/.test(t[k])) {
+            const baseTry = t.slice(0, k - 1).toLowerCase();
+            if (KNOWN_TYPES_CMDS.has(baseTry)) k--;
+        }
+        return { cmd: t.slice(0, k).toLowerCase(), param: t.slice(k).trim(), headLen: k };
+    }
+
+    function parseTrailingVol(rawStr, defaultVol01 = 1.0) {
+        const s = (rawStr || '').trim();
+        const lsp = s.search(/\s+[^\s]+$/);
+        if (lsp !== -1) {
+            const tail = s.slice(lsp).trim();
+            if (/^\d+(\.\d+)?$/.test(tail)) {
+                return {
+                    name: s.slice(0, lsp).trim(),
+                    vol: Math.max(0, Math.min(1.0, parseFloat(tail) / 100.0)),
+                    hasExplicitVol: true
+                };
+            }
+        }
+        return { name: s, vol: defaultVol01, hasExplicitVol: false };
+    }
+
+    // ==============================================================================
+    //  2. WebAudio 引擎 (支持声道 Pan、8ms 微淡出 cut-speech 打断、循环音立体声)
+    // ==============================================================================
+    let audioCtx = null;
+    let mainGainNode = null;
+
+    let timerId = null;
+    let isPaused = false;
+    let stepFunction = null;
+
+    const audioBufferPool = {};
+    let activeLoops = {};
+    let activeSpeechVoices = [];
+
+    function ensureAudioContext() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            mainGainNode = audioCtx.createGain();
+            mainGainNode.connect(audioCtx.destination);
+            audioBufferPool['default'] = createSyntheticBlip(135, 0.045);
+        }
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+    }
+
+    function createSyntheticBlip(freq, duration) {
+        const rate = audioCtx.sampleRate;
+        const count = Math.floor(rate * duration);
+        const buf = audioCtx.createBuffer(1, count, rate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < count; i++) {
+            const t = i / rate;
+            const env = Math.exp(-t * 38.0);
+            data[i] = (2 * Math.abs(2 * ((freq * t) % 1) - 1) - 1) * env * 0.7;
+        }
+        return buf;
+    }
+
+    function sanitizeVoiceKey(filename) {
+        if (!filename) return '';
+        const pureName = filename.replace(/^.*[\\\/]/, '');
+        return pureName.toLowerCase().replace(/\.(wav|mp3|ogg|m4a|flac|aac|opus|wma)$/i, '').trim();
+    }
+
+    async function handleAudioUpload(event) {
+        ensureAudioContext();
+        const files = event.target.files;
+        if (!files || !files.length) return;
+
+        const tagContainer = document.getElementById('audio-tag-container');
+
+        for (let file of files) {
+            const rawName = file.name;
+            const cleanKey = sanitizeVoiceKey(rawName);
+            if (!cleanKey) continue;
+
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const decodedBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+
+                audioBufferPool[cleanKey] = decodedBuffer;
+                audioBufferPool[rawName.toLowerCase()] = decodedBuffer;
+
+                const safeId = 'audio-item-' + cleanKey.replace(/[^a-z0-9_\-]/gi, '_');
+                if (!document.getElementById(safeId)) {
+                    const item = document.createElement('div');
+                    item.className = 'audio-item';
+                    item.id = safeId;
+
+                    const nameSpan = document.createElement('span');
+                    nameSpan.className = 'audio-name';
+                    nameSpan.style.color = '#2ecc71';
+                    nameSpan.textContent = cleanKey;
+
+                    const bVoice = document.createElement('span');
+                    bVoice.className = 'tag-btn btn-voice';
+                    bVoice.textContent = '+音色';
+                    bVoice.onclick = () => insertTag(`voice ${cleanKey}`);
+
+                    const bSfx = document.createElement('span');
+                    bSfx.className = 'tag-btn btn-sfx';
+                    bSfx.textContent = '+打击';
+                    bSfx.onclick = () => insertTag(`sfx ${cleanKey} 100`);
+
+                    const bLoop = document.createElement('span');
+                    bLoop.className = 'tag-btn btn-loop';
+                    bLoop.textContent = '+循环';
+                    bLoop.onclick = () => insertTag(`loop-start ${cleanKey} 60`);
+
+                    item.append(nameSpan, bVoice, bSfx, bLoop);
+                    tagContainer.appendChild(item);
+                }
+            } catch (err) {
+                // 静默跳过文件夹中的非音频文件
+            }
+        }
+        const loadedNum = new Set(Object.keys(audioBufferPool).map(sanitizeVoiceKey)).size - 1;
+        document.getElementById('audio-loaded-count').innerText = `已载入自定义音效: ${Math.max(0, loadedNum)} 个`;
+        event.target.value = '';
+    }
+
+    function playAudio(key, volume, panVal = 0, jitterMs = 0, isSpeech = false) {
+        if (!audioCtx || volume <= 0.001) return;
+
+        const cleanKey = sanitizeVoiceKey(key);
+        const buffer = audioBufferPool[cleanKey] || audioBufferPool[(key || '').toLowerCase()] || audioBufferPool['default'];
+        if (!buffer) return;
+
+        const startDelaySec = (jitterMs > 0) ? (Math.random() * jitterMs / 1000.0) : 0;
+        const startAt = audioCtx.currentTime + startDelaySec;
+
+        const source = audioCtx.createBufferSource();
+        source.buffer = buffer;
+
+        const gainNode = audioCtx.createGain();
+        gainNode.gain.setValueAtTime(Math.min(1.0, Math.max(0, volume)), startAt);
+
+        let finalNode = gainNode;
+        if (audioCtx.createStereoPanner) {
+            const panner = audioCtx.createStereoPanner();
+            panner.pan.value = Math.max(-1.0, Math.min(1.0, panVal / 100.0));
+            gainNode.connect(panner);
+            finalNode = panner;
+        }
+
+        source.connect(gainNode);
+        finalNode.connect(mainGainNode);
+        source.start(startAt);
+
+        if (isSpeech) {
+            const entry = { source, gainNode, ended: false };
+            activeSpeechVoices.push(entry);
+            source.onended = () => {
+                entry.ended = true;
+                activeSpeechVoices = activeSpeechVoices.filter(v => !v.ended);
+            };
+        }
+    }
+
+    // 复刻 C++ 8ms 微淡出语音切断（仅切断此前残留尾音，紧随其后的首字绝不误杀）
+    function cutActiveSpeechVoices() {
+        if (!audioCtx || !activeSpeechVoices.length) return;
+        const now = audioCtx.currentTime;
+        const fadeSec = 0.008;
+        activeSpeechVoices.forEach(item => {
+            if (item.ended) return;
+            try {
+                item.gainNode.gain.cancelScheduledValues(now);
+                item.gainNode.gain.setValueAtTime(item.gainNode.gain.value, now);
+                item.gainNode.gain.linearRampToValueAtTime(0.0001, now + fadeSec);
+                item.source.stop(now + fadeSec + 0.002);
+            } catch (e) {}
+            item.ended = true;
+        });
+        activeSpeechVoices = [];
+    }
+
+    function startLoopTrack(key, volume, panVal = 0) {
+        if (!audioCtx) return;
+        const cleanKey = sanitizeVoiceKey(key);
+        const buffer = audioBufferPool[cleanKey] || audioBufferPool[(key || '').toLowerCase()];
+        if (!buffer) return;
+
+        if (activeLoops[cleanKey]) {
+            setLoopTrackVolume(cleanKey, volume);
+            if (activeLoops[cleanKey].pannerNode) {
+                activeLoops[cleanKey].pannerNode.pan.value = Math.max(-1.0, Math.min(1.0, panVal / 100.0));
+            }
+            return;
+        }
+
+        const source = audioCtx.createBufferSource();
+        source.buffer = buffer;
+        source.loop = true;
+
+        const gainNode = audioCtx.createGain();
+        gainNode.gain.setValueAtTime(volume, audioCtx.currentTime);
+
+        let pannerNode = null;
+        let finalNode = gainNode;
+        if (audioCtx.createStereoPanner) {
+            pannerNode = audioCtx.createStereoPanner();
+            pannerNode.pan.value = Math.max(-1.0, Math.min(1.0, panVal / 100.0));
+            gainNode.connect(pannerNode);
+            finalNode = pannerNode;
+        }
+
+        source.connect(gainNode);
+        finalNode.connect(mainGainNode);
+        source.start(0);
+
+        activeLoops[cleanKey] = { sourceNode: source, gainNode, pannerNode, volume };
+    }
+
+    function stopLoopTrack(targetKey = 'all', fadeMs = 0) {
+        if (!audioCtx) return;
+        const cleanTarget = (targetKey && targetKey.toLowerCase() !== 'all') ? sanitizeVoiceKey(targetKey) : 'all';
+        const fadeTime = (parseFloat(fadeMs) || 0) / 1000.0;
+        const now = audioCtx.currentTime;
+
+        const tracksToStop = (cleanTarget === 'all' || cleanTarget === '')
+            ? Object.keys(activeLoops)
+            : (activeLoops[cleanTarget] ? [cleanTarget] : []);
+
+        tracksToStop.forEach(trackKey => {
+            const track = activeLoops[trackKey];
+            if (!track) return;
+
+            if (fadeTime > 0.01) {
+                track.gainNode.gain.setValueAtTime(track.gainNode.gain.value, now);
+                track.gainNode.gain.linearRampToValueAtTime(0.0001, now + fadeTime);
+                const s = track.sourceNode;
+                setTimeout(() => { try { s.stop(); } catch (e) {} }, fadeMs);
+            } else {
+                try { track.sourceNode.stop(); } catch (e) {}
+            }
+            delete activeLoops[trackKey];
+        });
+    }
+
+    function setLoopTrackVolume(targetKey, volume) {
+        if (!audioCtx) return;
+        const cleanTarget = sanitizeVoiceKey(targetKey);
+        const track = activeLoops[cleanTarget];
+        if (track && track.gainNode) {
+            track.volume = volume;
+            track.gainNode.gain.linearRampToValueAtTime(volume, audioCtx.currentTime + 0.05);
+        }
+    }
+
+    function getActiveLoopsDescription() {
+        const keys = Object.keys(activeLoops);
+        if (keys.length === 0) return '无';
+        return keys.map(k => `${k}(${Math.round(activeLoops[k].volume * 100)}%)`).join(', ');
+    }
+
+    // ==============================================================================
+    //  3. 逐字符/词法高亮与 C++ 级语法体检器
+    //     - 左右括号 [ ] 100% 同步指令主题色
+    //     - <#RRGGBB> 与 [#c RRGGBB] 仅对那 6 位十六进制数实时变色，外框保持原色！
+    // ==============================================================================
+    function syncScroll() {
+        const textarea = document.getElementById('input-text');
+        const highlightLayer = document.getElementById('highlight-layer');
+        highlightLayer.scrollTop = textarea.scrollTop;
+        highlightLayer.scrollLeft = textarea.scrollLeft;
+    }
+
+    function escapeHtml(str) {
+        return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function getCmdColorClass(cmd) {
+        if (cmd === 'vf-start' || cmd === 'vf-end' || cmd === 'vf-stop') return 'hl-tag-vf';
+        if (cmd.startsWith('loop-')) return 'hl-tag-loop';
+        if (cmd === 'cut-speech') return 'hl-tag-cut';
+        if (cmd === 's' || cmd === 'impact' || cmd.startsWith('shake-')) return 'hl-tag-shake';
+        if (cmd === 'voice' || cmd === 'sfx') return 'hl-tag-audio';
+        if (cmd.startsWith('pan') || cmd.startsWith('jitter-')) return 'hl-tag-pan';
+        if (cmd === 'c') return 'hl-color-tag';
+        return 'hl-cmd-name';
+    }
+
+    function handleEditorInput() {
+        const textarea = document.getElementById('input-text');
+        const highlightLayer = document.getElementById('highlight-layer');
+        const alertBox = document.getElementById('grammar-alert');
+        const text = textarea.value;
+
+        let html = '';
+        let errors = [];
+        let warnings = [];
+
+        let inLua = false;
+        let plainBracketDepth = 0;
+        let vfOpen = 0;
+        let shakeOpen = 0;
+
+        let pos = 0;
+        while (pos < text.length) {
+            // 1. 字面量 \n 高亮提示
+            if (text[pos] === '\\' && pos + 1 < text.length && text[pos + 1] === 'n') {
+                html += `<span class="hl-newline">\\n</span>`;
+                pos += 2;
+                continue;
+            }
+
+            // 2. 原生 <#RRGGBB> 与 <#> 颜色控制码（仅中间 6 位十六进制变色，<# 和 > 保持原色）
+            if (text[pos] === '<' && pos + 1 < text.length && text[pos + 1] === '#') {
+                let p = pos + 2;
+                while (p < text.length && /[0-9a-fA-F]/.test(text[p])) p++;
+                if (p < text.length && text[p] === '>') {
+                    const hexDigits = text.slice(pos + 2, p);
+                    const rawCol = text.slice(pos, p + 1);
+                    if (inLua) {
+                        html += `<span class="hl-error">${escapeHtml(rawCol)}</span>`;
+                        errors.push(`原生颜色码 ${rawCol} 不能放在 <?...?> 内部，请移到 ?> 外面！`);
+                    } else if (hexDigits.length === 6) {
+                        html += `<span class="hl-color-tag">&lt;#</span>` +
+                                renderHex6DigitsSpan(hexDigits) +
+                                `<span class="hl-color-tag">&gt;</span>`;
+                    } else {
+                        html += `<span class="hl-color-tag">${escapeHtml(rawCol)}</span>`;
+                    }
+                    pos = p + 1;
+                    continue;
+                }
+            }
+
+            // 3. <? 与 ?>
+            if (!inLua && text.startsWith('<?', pos)) {
+                inLua = true;
+                html += `<span class="hl-lua-tag">&lt;?</span>`;
+                pos += 2;
+                continue;
+            }
+            if (inLua && text.startsWith('?>', pos)) {
+                inLua = false;
+                html += `<span class="hl-lua-tag">?&gt;</span>`;
+                pos += 2;
+                continue;
+            }
+
+            // 4. 禁止在 <?...?> 内使用 -- 注释（铁律防坑）
+            if (inLua && text.startsWith('--', pos)) {
+                let endLine = pos + 2;
+                while (endLine < text.length && text[endLine] !== '\n' && !text.startsWith('?>', endLine)) endLine++;
+                const badComment = text.slice(pos, endLine);
+                html += `<span class="hl-error">${escapeHtml(badComment)}</span>`;
+                errors.push(`严禁在 <?...?> 内使用 "--" 单行注释，会导致 AviUtl2 脚本吞掉闭合符！`);
+                pos = endLine;
+                continue;
+            }
+
+            // 5. [#...] 指令块
+            if (text.startsWith('[#', pos)) {
+                let j = pos + 2;
+                let closed = false;
+                while (j < text.length) {
+                    if (text[j] === ']') { closed = true; break; }
+                    if (text[j] === '\n' || text[j] === '\r') break;
+                    if (text.startsWith('[#', j)) break;
+                    if (inLua && text.startsWith('?>', j)) break;
+                    j++;
+                }
+
+                if (!closed) {
+                    const unclosed = text.slice(pos, j);
+                    html += `<span class="hl-error">${escapeHtml(unclosed)}</span>`;
+                    errors.push(`发现缺少右括号 "]" 的指令: ${unclosed}`);
+                    pos = j;
+                } else {
+                    const rawInner = text.slice(pos + 2, j);
+                    const trimmedLeadLen = rawInner.length - rawInner.trimStart().length;
+                    const leadSpaces = rawInner.slice(0, trimmedLeadLen);
+                    const trimmedInner = rawInner.slice(trimmedLeadLen);
+                    const parsed = splitCmdHeadParam(trimmedInner);
+
+                    let isValid = KNOWN_TYPES_CMDS.has(parsed.cmd);
+                    if (isValid && parsed.cmd === 'c' && !parseTypeSColor(parsed.param).valid) {
+                        isValid = false;
+                    }
+
+                    if (!isValid) {
+                        const badTag = text.slice(pos, j + 1);
+                        html += `<span class="hl-error">${escapeHtml(badTag)}</span>`;
+                        errors.push(parsed.cmd === 'c' ? `未知的颜色值: ${badTag}` : `未知指令: ${badTag}`);
+                    } else {
+                        let warnInVf = false;
+                        if (parsed.cmd === 'vf-start') {
+                            vfOpen = 1;
+                        } else if (parsed.cmd === 'vf-end' || parsed.cmd === 'vf-stop') {
+                            if (vfOpen <= 0) errors.push(`发现多余未配对的 [#${parsed.cmd}]！`);
+                            else vfOpen = 0;
+                        } else if (parsed.cmd === 'v' && vfOpen > 0) {
+                            warnInVf = true;
+                            warnings.push(`语法警告：在 [vf-start] 音量渐变区间内混用了固定音量 [#${rawInner.trim()}]，该固定值将被无视！`);
+                        }
+
+                        if (parsed.cmd === 'shake-start') shakeOpen = 1;
+                        else if (parsed.cmd === 'shake-end' || parsed.cmd === 'shake-stop') {
+                            if (shakeOpen <= 0) errors.push(`发现多余未配对的 [#${parsed.cmd}]！`);
+                            else shakeOpen = 0;
+                        }
+
+                        const cls = getCmdColorClass(parsed.cmd);
+                        const headStr = leadSpaces + trimmedInner.slice(0, parsed.headLen);
+                        const restStr = trimmedInner.slice(parsed.headLen);
+
+                        // 对 [#c #e74c3c] 或 [#c e74c3c]：只给那 6 位十六进制数上真实颜色，# 与括号保持原色！
+                        let renderedParam = `<span class="hl-tag-param">${escapeHtml(restStr)}</span>`;
+                        if (parsed.cmd === 'c') {
+                            const hex6Match = restStr.match(/^(\s*#?)([0-9a-fA-F]{6})(\s*)$/);
+                            if (hex6Match) {
+                                const prefixPart = hex6Match[1];
+                                const hex6Digits = hex6Match[2];
+                                const suffixPart = hex6Match[3];
+                                renderedParam = `<span class="${cls}">${escapeHtml(prefixPart)}</span>` +
+                                                renderHex6DigitsSpan(hex6Digits) +
+                                                `<span class="hl-tag-param">${escapeHtml(suffixPart)}</span>`;
+                            }
+                        }
+
+                        const innerTagHtml = `<span class="${cls}">[#${escapeHtml(headStr)}</span>` +
+                                             renderedParam +
+                                             `<span class="${cls}">]</span>`;
+                        html += warnInVf ? `<span class="hl-warn">${innerTagHtml}</span>` : innerTagHtml;
+                    }
+                    pos = j + 1;
+                }
+                continue;
+            }
+
+            // 6. 普通左括号 [ 与孤立右括号 ] 检查
+            if (!inLua && text[pos] === '[') {
+                plainBracketDepth++;
+                html += '[';
+                pos++;
+                continue;
+            }
+            if (text[pos] === ']') {
+                if (inLua || plainBracketDepth <= 0) {
+                    html += `<span class="hl-error">]</span>`;
+                    errors.push(`第 ${pos + 1} 字符处发现多余的孤立右括号 "]"！`);
+                } else {
+                    plainBracketDepth--;
+                    html += ']';
+                }
+                pos++;
+                continue;
+            }
+
+            // 7. 漏写左括号 "[" 的残缺指令检查（如 #cps 15]）
+            if (text[pos] === '#') {
+                let j = pos + 1;
+                while (j < text.length && text[j] !== ']' && text[j] !== '\n' && text[j] !== '\r' &&
+                       !text.startsWith('[#', j) && !(inLua && text.startsWith('?>', j))) {
+                    j++;
+                }
+                if (j < text.length && text[j] === ']') {
+                    const innerTry = text.slice(pos + 1, j);
+                    const parsedTry = splitCmdHeadParam(innerTry);
+                    if (inLua || KNOWN_TYPES_CMDS.has(parsedTry.cmd)) {
+                        const broken = text.slice(pos, j + 1);
+                        html += `<span class="hl-error">${escapeHtml(broken)}</span>`;
+                        errors.push(`指令缺少左括号 "[": ${broken}`);
+                        pos = j + 1;
+                        continue;
+                    }
+                }
+            }
+
+            html += escapeHtml(text[pos]);
+            pos++;
+        }
+
+        if (inLua) {
+            errors.push(`存在未闭合的 "<?"（缺少对应的 "?>"）！`);
+        }
+
+        if (text.endsWith('\n')) html += ' ';
+        highlightLayer.innerHTML = html;
+
+        if (errors.length > 0) {
+            alertBox.style.color = '#ff4d4f';
+            alertBox.innerText = `⚠ ${errors[0]}`;
+        } else if (warnings.length > 0) {
+            alertBox.style.color = '#f1c40f';
+            alertBox.innerText = `⚠ ${warnings[0]}`;
+        } else {
+            alertBox.innerText = '';
+        }
+        syncScroll();
+    }
+
+    function insertTag(tagContent) {
+        const textarea = document.getElementById('input-text');
+        const start = textarea.selectionStart;
+        const end = textarea.selectionEnd;
+        const oldText = textarea.value;
+        const insertText = `[#${tagContent}]`;
+
+        textarea.value = oldText.substring(0, start) + insertText + oldText.substring(end);
+        textarea.focus();
+        textarea.selectionStart = textarea.selectionEnd = start + insertText.length;
+        handleEditorInput();
+    }
+
+    function insertColor(hex) {
+        const textarea = document.getElementById('input-text');
+        const start = textarea.selectionStart;
+        const end = textarea.selectionEnd;
+        const oldText = textarea.value;
+        const sel = oldText.substring(start, end) || '文字';
+        const insertText = `<#${hex}>${sel}<#>`;
+
+        textarea.value = oldText.substring(0, start) + insertText + oldText.substring(end);
+        textarea.focus();
+        handleEditorInput();
+    }
+
+    function unwrapAllLuaTags() {
+        const textarea = document.getElementById('input-text');
+        let s = textarea.value;
+        s = s.replace(/\\n/g, '\n');
+        s = s.replace(/<\?([\s\S]*?)\?>/g, (_, inner) => inner.trim());
+        textarea.value = s;
+        handleEditorInput();
+    }
+
+    // ==============================================================================
+    //  4. 剧本分词器（1:1 对齐 TypeS_Studio v1.0.0，含 vf 区间内 [#v] 自动屏蔽）
+    // ==============================================================================
+    function parseScriptToTokens(raw) {
+        let text = raw.replace(/\\n/g, '\n').replace(/\\r/g, '');
+
+        // 剥离 mes("...")
+        text = text.replace(/\bmes\s*\(\s*(['"])([\s\S]*?)\1\s*\)/g, '$2');
+
+        // 解包 <? ... ?>
+        text = text.replace(/<\?([\s\S]*?)\?>/g, (_, g1) => {
+            let c = g1.trim().replace(/^--+/, '');
+            c = c.replace(/(\w+)\s*=\s*["']?([^;"'\]]+)["']?/g, '[#$1 $2]');
+            return c;
+        });
+
+        // 原生颜色代码转换为内部颜色指令
+        text = text.replace(/<#([0-9a-fA-F]{3,6})>/g, '[#c #$1]');
+        text = text.replace(/<#>/g, '[#c reset]');
+
+        const regex = /\[#([^\]]+)\]/g;
+        let tokens = [];
+        let lastIdx = 0;
+        let match;
+
+        while ((match = regex.exec(text)) !== null) {
+            if (match.index > lastIdx) {
+                const seg = text.substring(lastIdx, match.index);
+                for (let ch of seg) tokens.push({ type: 'char', value: ch });
+            }
+            const parsed = splitCmdHeadParam(match[1]);
+            tokens.push({ type: 'cmd', tag: parsed.cmd, val: parsed.param });
+            lastIdx = regex.lastIndex;
+        }
+
+        if (lastIdx < text.length) {
+            const seg = text.substring(lastIdx);
+            for (let ch of seg) tokens.push({ type: 'char', value: ch });
+        }
+
+        // 四种写法全兼容的音量渐变计算 + 区间内 [#v] 自动无视
+        let vfStart = null, vfTarget = null, vfTokens = [];
+        function flushVf() {
+            if (vfStart !== null && vfTokens.length > 0) {
+                const endVol = (vfTarget !== null) ? vfTarget : 0.1;
+                const total = vfTokens.length;
+                vfTokens.forEach((cTok, i) => {
+                    const r = (total <= 1) ? 1.0 : (i / (total - 1));
+                    cTok.fadeVol = Math.max(0, Math.min(1.0, vfStart + (endVol - vfStart) * r));
+                });
+            }
+            vfStart = null; vfTarget = null; vfTokens = [];
+        }
+
+        for (let i = 0; i < tokens.length; i++) {
+            const t = tokens[i];
+            if (t.type === 'cmd') {
+                if (t.tag === 'vf-start') {
+                    flushVf();
+                    const parts = t.val.split(/\s+/).filter(Boolean);
+                    if (parts.length >= 2) {
+                        const v0 = parseFloat(parts[0]);
+                        const v1 = parseFloat(parts[1]);
+                        vfStart = isNaN(v0) ? 0.8 : (v0 / 100.0);
+                        vfTarget = isNaN(v1) ? 0.1 : (v1 / 100.0);
+                    } else if (parts.length === 1) {
+                        const v0 = parseFloat(parts[0]);
+                        vfStart = isNaN(v0) ? 0.8 : (v0 / 100.0);
+                        vfTarget = null;
+                    } else {
+                        vfStart = 0.8; vfTarget = 0.1;
+                    }
+                } else if ((t.tag === 'vf-end' || t.tag === 'vf-stop') && vfStart !== null) {
+                    const parts = t.val.split(/\s+/).filter(Boolean);
+                    if (parts.length >= 1 && !isNaN(parseFloat(parts[0]))) {
+                        vfTarget = parseFloat(parts[0]) / 100.0;
+                    }
+                    flushVf();
+                } else if (t.tag === 'v' && vfStart !== null) {
+                    // 与 types_parser.cpp 同步：无视渐变未闭合区间内的固定音量
+                    t.tag = 'v-ignored';
+                }
+            } else if (t.type === 'char' && vfStart !== null) {
+                if (!ZERO_TIME_CHARS.has(t.value)) vfTokens.push(t);
+            }
+        }
+        flushVf();
+
+        return tokens;
+    }
+
+    // ==============================================================================
+    //  5. 排练试听引擎
+    // ==============================================================================
+    function stopPlayEngine() {
+        if (timerId) clearTimeout(timerId);
+        timerId = null;
+        isPaused = false;
+        stepFunction = null;
+        cutActiveSpeechVoices();
+        stopLoopTrack('all', 0);
+
+        document.getElementById('btn-pause').innerText = '❚❚ 暂停';
+        document.getElementById('char-state').innerText = '状态: 已终止重置';
+        const gameViewport = document.getElementById('game-viewport');
+        gameViewport.classList.remove('screen-shaking');
+    }
+
+    function togglePause() {
+        const btn = document.getElementById('btn-pause');
+        if (!stepFunction) return;
+
+        if (!isPaused) {
+            isPaused = true;
+            if (timerId) clearTimeout(timerId);
+            btn.innerText = '▶ 继续';
+            document.getElementById('char-state').innerText = '状态: 已暂停';
+        } else {
+            isPaused = false;
+            btn.innerText = '❚❚ 暂停';
+            document.getElementById('char-state').innerText = '状态: 播放中';
+            if (stepFunction) stepFunction();
+        }
+    }
+
+    function startPlayEngine() {
+        ensureAudioContext();
+        stopPlayEngine();
+
+        const raw = document.getElementById('input-text').value;
+        const tokens = parseScriptToTokens(raw);
+
+        const textBox = document.getElementById('text-box');
+        const charState = document.getElementById('char-state');
+        const metaState = document.getElementById('meta-state');
+        const gameViewport = document.getElementById('game-viewport');
+
+        textBox.innerHTML = '';
+        gameViewport.classList.remove('screen-shaking');
+
+        let state = {
+            tbs: DEFAULT_TBS,
+            volume: 0.8,
+            voice: 'default',
+            color: '#ffffff',
+            pan: 0,
+            jitter: 0,
+            shakingText: false,
+            shakeAmp: 2.5
+        };
+
+        let activeShiverSpans = [];
+        let tokenIndex = 0;
+
+        function updateMetaDisplay() {
+            const panTxt = state.pan > 0 ? `右${state.pan}` : (state.pan < 0 ? `左${-state.pan}` : '中');
+            metaState.innerText = `音色: ${state.voice} | 声道: ${panTxt} | 循环: [ ${getActiveLoopsDescription()} ] | 音量: ${Math.round(state.volume * 100)}% | 速度: ${Math.round(state.tbs)}ms`;
+        }
+
+        function autoScroll() {
+            textBox.scrollTop = textBox.scrollHeight;
+        }
+
+        function step() {
+            if (isPaused) return;
+
+            if (tokenIndex >= tokens.length) {
+                charState.innerText = '状态: 播放结束';
+                stepFunction = null;
+                return;
+            }
+
+            const token = tokens[tokenIndex++];
+
+            if (token.type === 'cmd') {
+                const tag = token.tag;
+                const val = token.val;
+
+                if (tag === 'cut-speech') {
+                    const mLow = (val || '').trim().toLowerCase();
+                    // 单轨排练下：others 只切其他轨道，不切当前轨自己；其余模式切断当前残留尾音且不吞后续首字
+                    if (mLow !== 'others' && mLow !== 'other') {
+                        cutActiveSpeechVoices();
+                    }
+                    charState.innerText = (mLow === 'others' || mLow === 'other')
+                        ? '状态: 切断其他轨语音(排练提示)'
+                        : '状态: 切断语音尾音';
+                    step(); return;
+                }
+
+                if (tag === 'cps' || tag === 'speed') {
+                    const c = parseFloat(val);
+                    if (c > 0) state.tbs = 1000.0 / c;
+                    updateMetaDisplay();
+                    step(); return;
+                } else if (tag === 'tbs') {
+                    const t = parseFloat(val);
+                    if (t > 0) state.tbs = t;
+                    updateMetaDisplay();
+                    step(); return;
+                } else if (tag === 'p' || tag === 'pause') {
+                    const pMs = parseFloat(val);
+                    if (!isNaN(pMs) && pMs > 0) {
+                        charState.innerText = `停顿 ${Math.round(pMs)}ms...`;
+                        stepFunction = step;
+                        timerId = setTimeout(step, pMs);
+                        return;
+                    }
+                    step(); return;
+                }
+
+                if (tag === 'v') {
+                    const vNum = parseFloat(val);
+                    if (!isNaN(vNum)) state.volume = Math.max(0, Math.min(1.0, vNum / 100.0));
+                    updateMetaDisplay();
+                    step(); return;
+                } else if (tag === 'voice') {
+                    state.voice = val || 'default';
+                    updateMetaDisplay();
+                    step(); return;
+                } else if (tag === 'sfx') {
+                    const parsedSfx = parseTrailingVol(val, 1.0);
+                    playAudio(parsedSfx.name || 'default', parsedSfx.vol, state.pan, 0, false);
+                    step(); return;
+                }
+
+                if (tag === 'pan') {
+                    state.pan = val === '' ? 0 : Math.max(-100, Math.min(100, parseFloat(val) || 0));
+                    updateMetaDisplay();
+                    step(); return;
+                } else if (tag === 'pan-end' || tag === 'pan-stop') {
+                    state.pan = 0;
+                    updateMetaDisplay();
+                    step(); return;
+                } else if (tag === 'jitter-start') {
+                    const jm = parseFloat(val);
+                    state.jitter = (!isNaN(jm) && jm > 0) ? Math.min(30, jm) : 6.0;
+                    step(); return;
+                } else if (tag === 'jitter-end' || tag === 'jitter-stop') {
+                    state.jitter = 0;
+                    step(); return;
+                }
+
+                if (tag === 's' || tag === 'impact') {
+                    const parts = val.split(/\s+/).filter(Boolean);
+                    const durMs = (parts.length >= 1 && parseFloat(parts[0]) > 0) ? parseFloat(parts[0]) : 280;
+                    const ampPx = (parts.length >= 2 && parseFloat(parts[1]) > 0) ? parseFloat(parts[1]) : 6.0;
+                    gameViewport.style.setProperty('--impact-dur', `${durMs}ms`);
+                    gameViewport.style.setProperty('--impact-amp', `${ampPx}px`);
+                    gameViewport.classList.remove('screen-shaking');
+                    void gameViewport.offsetWidth;
+                    gameViewport.classList.add('screen-shaking');
+                    step(); return;
+                } else if (tag === 'shake-start') {
+                    state.shakingText = true;
+                    const parsedAmp = parseFloat(val);
+                    state.shakeAmp = (!isNaN(parsedAmp) && parsedAmp > 0) ? parsedAmp : 2.5;
+                    step(); return;
+                } else if (tag === 'shake-end' || tag === 'shake-stop') {
+                    state.shakingText = false;
+                    activeShiverSpans.forEach(sp => sp.classList.remove('char-shivering'));
+                    activeShiverSpans = [];
+                    step(); return;
+                } else if (tag === 'c') {
+                    const colRes = parseTypeSColor(val);
+                    if (colRes.valid) state.color = colRes.css;
+                    step(); return;
+                }
+
+                if (tag === 'loop-start') {
+                    const parsedLoop = parseTrailingVol(val, 1.0);
+                    if (parsedLoop.name) startLoopTrack(parsedLoop.name, parsedLoop.vol, state.pan);
+                    updateMetaDisplay();
+                    step(); return;
+                } else if (tag === 'loop-vol') {
+                    const parsedVol = parseTrailingVol(val, 1.0);
+                    if (parsedVol.hasExplicitVol && parsedVol.name) {
+                        setLoopTrackVolume(parsedVol.name, parsedVol.vol);
+                        updateMetaDisplay();
+                    }
+                    step(); return;
+                } else if (tag === 'loop-stop' || tag === 'loop-end') {
+                    const pTrim = (val || '').trim();
+                    let target = 'all', fMs = 0;
+                    if (pTrim === '') {
+                        target = 'all';
+                    } else if (/^\d+(\.\d+)?$/.test(pTrim)) {
+                        target = 'all';
+                        fMs = parseFloat(pTrim);
+                    } else {
+                        const lsp = pTrim.search(/\s+[^\s]+$/);
+                        if (lsp !== -1) {
+                            const tail = pTrim.slice(lsp).trim();
+                            if (/^\d+(\.\d+)?$/.test(tail)) {
+                                target = pTrim.slice(0, lsp).trim();
+                                fMs = parseFloat(tail);
+                            } else {
+                                target = pTrim;
+                            }
+                        } else {
+                            target = pTrim;
+                        }
+                    }
+                    stopLoopTrack(target, fMs);
+                    updateMetaDisplay();
+                    step(); return;
+                }
+
+                step(); return;
+            }
+
+            if (token.type === 'char') {
+                const ch = token.value;
+
+                if (ch === '\n') {
+                    textBox.appendChild(document.createElement('br'));
+                    autoScroll();
+                    step(); return;
+                }
+
+                const span = document.createElement('span');
+                span.style.color = state.color;
+                span.textContent = ch;
+                if (state.shakingText && !ZERO_TIME_CHARS.has(ch)) {
+                    span.className = 'char-shivering';
+                    span.style.setProperty('--amp', `${state.shakeAmp}px`);
+                    activeShiverSpans.push(span);
+                }
+                textBox.appendChild(span);
+                autoScroll();
+
+                if (ZERO_TIME_CHARS.has(ch)) {
+                    step(); return;
+                }
+
+                if (typeof token.fadeVol === 'number') {
+                    state.volume = token.fadeVol;
+                    updateMetaDisplay();
+                }
+
+                const isSilent = SILENT_CHARACTERS.has(ch);
+                if (!isSilent) {
+                    charState.innerText = '状态: 发音中';
+                    playAudio(state.voice, state.volume, state.pan, state.jitter, true);
+                } else {
+                    charState.innerText = '状态: 标点停顿';
+                }
+
+                const delay = state.tbs + (PUNCT_EXTRA_MS[ch] || 0);
+                stepFunction = step;
+                timerId = setTimeout(step, delay);
+            }
+        }
+
+        updateMetaDisplay();
+        stepFunction = step;
+        step();
+    }
+
+    // ==============================================================================
+    //  6. 零冲突规范化复制进 AviUtl2（绝不让 <#RRGGBB> 被困在 <?...?> 内！）
+    // ==============================================================================
+    function copyForAviUtl2() {
+        const text = document.getElementById('input-text').value;
+        if (!text.trim()) {
+            alert('剧本为空！');
+            return;
+        }
+
+        const keepTypeSColor = document.getElementById('chk-keep-types-color').checked;
+
+        let clean = text.replace(/<\?([\s\S]*?)\?>/g, (_, inner) => inner.trim());
+
+        if (!keepTypeSColor) {
+            clean = clean.replace(/\[#([^\]]+)\]/g, (full, inner) => {
+                const parsed = splitCmdHeadParam(inner);
+                if (parsed.cmd === 'c') {
+                    const col = parseTypeSColor(parsed.param);
+                    if (col.valid) {
+                        return col.isReset ? '<#>' : `<#${col.hex6}>`;
+                    }
+                }
+                return full;
+            });
+        }
+
+        const converted = clean.replace(/(?:\[#[^\]]+\])+/g, (m) => `<?${m}?>`);
+
+        navigator.clipboard.writeText(converted).then(() => {
+            const btn = document.querySelector('.copy-btn');
+            const oldText = btn.textContent;
+            btn.textContent = '✓ 已规范化并复制！可直接粘贴进 AviUtl2！';
+            btn.style.background = '#16a085';
+            setTimeout(() => {
+                btn.textContent = oldText;
+                btn.style.background = '';
+            }, 2500);
+        }).catch(err => {
+            alert('复制失败，请手动复制: ' + err);
+        });
+    }
+
+    window.onload = () => {
+        handleEditorInput();
+    };
+</script>
+
+</body>
+</html>
